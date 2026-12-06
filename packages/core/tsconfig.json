@@ -2,7 +2,8 @@
     "extends": "../../tsconfig.base.json",
     "compilerOptions": {
         "types": [],
-        "stripInternal": true
+        "stripInternal": true,
+        "allowImportingTsExtensions": true
     },
     "include": ["src", "tests", "scripts", "*.config.ts"]
 }

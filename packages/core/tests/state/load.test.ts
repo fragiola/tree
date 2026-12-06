@@ -152,6 +152,19 @@ describe("an invalid document", () => {
         expect(error.message).toContain("/items/a/kind");
     });
 
+    it("refuses an item keyed __proto__, as JSON.parse reads it", () => {
+        const json = JSON.parse(
+            '{"version":1,"rootItemIds":["__proto__"],"items":{"__proto__":{"kind":"file","label":"p"}}}',
+        );
+        expect(validateTree(json)).toEqual([
+            {
+                path: "/items/__proto__",
+                message: '"__proto__" cannot be an item\'s id',
+            },
+        ]);
+        expect(() => createTreeModel(json)).toThrow(TreeValidationError);
+    });
+
     it("reports the same issues through validateTree", () => {
         const json = { version: 2, rootItemIds: [], items: {} };
         expect(validateTree(json)).toEqual([

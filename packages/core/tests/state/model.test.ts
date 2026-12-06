@@ -70,6 +70,21 @@ describe("never throws on bad input", () => {
         });
     });
 
+    it("invalid_payload for the id __proto__, from JSON as it arrives", () => {
+        const before = model.state;
+        expect(
+            dispatch(
+                JSON.parse(
+                    '{"command":"item.add","payload":{"item":{"id":"__proto__","kind":"file","label":"x","data":{"size":0}},"to":{"parentItemId":null}}}',
+                ),
+            ),
+        ).toMatchObject({
+            ok: false,
+            error: { code: "invalid_payload", path: "/payload/item/id" },
+        });
+        expect(model.state).toBe(before);
+    });
+
     it("invalid_payload, with the path of each problem", () => {
         expect(
             dispatch({ command: "item.expand", payload: { itemId: 3, x: 1 } }),

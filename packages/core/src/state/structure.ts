@@ -86,6 +86,12 @@ export function expansionKey(state: AnyState): object | undefined {
 }
 
 /** An item of a state, or undefined (own keys only: `toString` is not an item). */
+/**
+ * The one id no item takes: written as a key of the items record it would replace the record's
+ * prototype instead of adding the item. A document and the commands refuse it.
+ */
+export const RESERVED_ITEM_ID = "__proto__";
+
 export function itemOf(state: AnyState, id: string): TreeItem | undefined {
     return Object.hasOwn(state.items, id) ? state.items[id] : undefined;
 }

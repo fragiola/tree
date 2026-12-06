@@ -128,10 +128,10 @@ const rootProps: readonly TreeRootProp[] = [
             const known = itemIds.filter(
                 (id) => itemOf(model.state, id) !== undefined,
             );
-            const current = selectedOf(slice(model.state));
+            const current = new Set(selectedOf(slice(model.state)));
             const same =
-                known.length === current.length &&
-                known.every((id) => current.includes(id));
+                known.length === current.size &&
+                known.every((id) => current.has(id));
             if (!same) model.run("tree.select", { itemIds: known }, options);
         },
     },

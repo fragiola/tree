@@ -82,6 +82,78 @@ describe("item.add", () => {
     });
 });
 
+describe("the id no item takes", () => {
+    const evil = {
+        item: { id: "__proto__", kind: "file", label: "x", data: { size: 0 } },
+        to: { parentItemId: null },
+    } as const;
+
+    it("item.add refuses __proto__ and leaves the state as it was", () => {
+        const model = filesModel();
+        const before = model.state;
+        expect(model.can("item.add", evil)).toBe(false);
+        expect(model.run("item.add", evil)).toMatchObject({
+            ok: false,
+            error: { code: "invalid_payload", path: "/item/id" },
+        });
+        expect(model.state).toBe(before);
+        expect(Object.getPrototypeOf(model.state.items)).toBe(Object.prototype);
+    });
+
+    it("a batch and item.set-children refuse it too", () => {
+        const model = filesModel();
+        const before = model.state;
+        expect(
+            model.run("batch", {
+                commands: [{ command: "item.add", payload: evil }],
+            }),
+        ).toMatchObject({ ok: false, error: { code: "invalid_payload" } });
+        expect(
+            model.run("item.set-children", {
+                itemId: "lib",
+                items: [evil.item],
+            }),
+        ).toMatchObject({
+            ok: false,
+            error: { code: "invalid_payload", path: "/items/0/id" },
+        });
+        expect(model.state).toBe(before);
+    });
+
+    it("a generated id is never __proto__", () => {
+        const ids = ["__proto__", "fresh"];
+        const model = filesModel({}, { createId: () => ids.shift() ?? "" });
+        expect(
+            model.run("item.add", {
+                item: { kind: "file", label: "x", data: { size: 0 } },
+                to: { parentItemId: null },
+            }),
+        ).toEqual({ ok: true, value: { itemId: "fresh" } });
+    });
+
+    it("the names of Object.prototype's members are ids as any other", () => {
+        const model = filesModel();
+        for (const id of ["constructor", "toString", "hasOwnProperty"]) {
+            expect(model.get("item-by", { id })).toBeUndefined();
+            expect(model.run("item.remove", { itemIds: [id] })).toMatchObject({
+                ok: false,
+                error: { code: "not_found" },
+            });
+            expect(
+                model.run("item.add", {
+                    item: { id, kind: "file", label: id, data: { size: 0 } },
+                    to: { parentItemId: null },
+                }),
+            ).toEqual({ ok: true, value: { itemId: id } });
+            expect(model.get("item-by", { id })?.label).toBe(id);
+        }
+        // and the saved document loads again
+        expect(filesModel(model.get("tree-json")).state.rootItemIds).toEqual(
+            model.state.rootItemIds,
+        );
+    });
+});
+
 describe("item.remove", () => {
     it("removes subtrees, and every list forgets them", () => {
         const model = filesModel({
@@ -242,6 +314,106 @@ describe("item.move", () => {
         });
         expect(model.state.focusedItemId).toBe("utils");
         expect(visibleIds(model)).toEqual(["src", "app", "lib", "utils"]);
+    });
+});
+
+describe("many items at once", () => {
+    /** `groups` folders of `per` files each (`g0`, `g0-0`, …), and an empty folder `dest`. */
+    const grouped = (groups: number, per: number) => {
+        const items: Record<
+            string,
+            { kind: "folder" | "file"; label: string; childItemIds?: string[] }
+        > = { dest: { kind: "folder", label: "dest", childItemIds: [] } };
+        const rootItemIds: string[] = [];
+        for (let g = 0; g < groups; g++) {
+            const childItemIds: string[] = [];
+            for (let i = 0; i < per; i++) {
+                childItemIds.push(`g${g}-${i}`);
+                items[`g${g}-${i}`] = { kind: "file", label: `${g}-${i}` };
+            }
+            items[`g${g}`] = { kind: "folder", label: `g${g}`, childItemIds };
+            rootItemIds.push(`g${g}`);
+        }
+        rootItemIds.push("dest");
+        return createTreeModel({ version: 1, rootItemIds, items });
+    };
+    // listed out of order, under several parents, and one with its ancestor
+    const listed = ["g2-1", "g0-3", "g1", "g0-1", "g1-2", "g2-3"];
+
+    it("item.remove takes them out of every parent, in tree order", () => {
+        const model = grouped(3, 4);
+        expect(model.run("item.remove", { itemIds: listed })).toEqual({
+            ok: true,
+            value: {
+                removedItemIds: [
+                    "g0-1",
+                    "g0-3",
+                    "g1",
+                    "g1-0",
+                    "g1-1",
+                    "g1-2",
+                    "g1-3",
+                    "g2-1",
+                    "g2-3",
+                ],
+            },
+        });
+        expect(model.state.rootItemIds).toEqual(["g0", "g2", "dest"]);
+        expect(model.state.items.g0?.childItemIds).toEqual(["g0-0", "g0-2"]);
+        expect(model.state.items.g2?.childItemIds).toEqual(["g2-0", "g2-2"]);
+        expect(Object.keys(model.state.items).sort()).toEqual(
+            ["dest", "g0", "g0-0", "g0-2", "g2", "g2-0", "g2-2"].sort(),
+        );
+    });
+
+    it("item.move takes them out of every parent, in tree order", () => {
+        const model = grouped(3, 4);
+        const untouched = model.state.items["g0-0"];
+        expect(
+            model.run("item.move", {
+                itemIds: listed,
+                to: { parentItemId: "dest", index: 0 },
+            }),
+        ).toEqual({
+            ok: true,
+            value: { itemIds: ["g0-1", "g0-3", "g1", "g2-1", "g2-3"] },
+        });
+        expect(model.state.rootItemIds).toEqual(["g0", "g2", "dest"]);
+        expect(model.state.items.dest?.childItemIds).toEqual([
+            "g0-1",
+            "g0-3",
+            "g1",
+            "g2-1",
+            "g2-3",
+        ]);
+        expect(model.state.items.g0?.childItemIds).toEqual(["g0-0", "g0-2"]);
+        expect(model.state.items.g1?.childItemIds).toEqual([
+            "g1-0",
+            "g1-1",
+            "g1-2",
+            "g1-3",
+        ]);
+        expect(model.state.items.g2?.childItemIds).toEqual(["g2-0", "g2-2"]);
+        expect(model.state.items["g0-0"]).toBe(untouched);
+    });
+
+    it("half of a long list leaves the other half in its order", () => {
+        const model = grouped(1, 400);
+        const even = Array.from({ length: 200 }, (_, i) => `g0-${i * 2}`);
+        const odd = Array.from({ length: 200 }, (_, i) => `g0-${i * 2 + 1}`);
+        expect(
+            model.run("item.move", {
+                itemIds: [...even].reverse(),
+                to: { parentItemId: "dest", index: 0 },
+            }),
+        ).toEqual({ ok: true, value: { itemIds: even } });
+        expect(model.state.items.g0?.childItemIds).toEqual(odd);
+        expect(model.state.items.dest?.childItemIds).toEqual(even);
+        expect(model.run("item.remove", { itemIds: odd })).toEqual({
+            ok: true,
+            value: { removedItemIds: odd },
+        });
+        expect(model.state.items.g0?.childItemIds).toEqual([]);
     });
 });
 

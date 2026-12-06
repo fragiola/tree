@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CommandEvent } from "../../src/commands/types";
 import { veto } from "../../src/commands/types";
 import type { DragAndDropOptions } from "../../src/drag-and-drop/drag-and-drop";
@@ -166,6 +166,50 @@ describe("a pointer drag", () => {
         // a folder dragged over its own descendant
         startDrag(m, "src");
         pointer(m.content("src"), "pointermove", 200, m.rowY("app", 0.5));
+        expect(m.engine.get("drop-target")).toBeNull();
+        m.engine.run("cancel-drag");
+    });
+
+    it("asks the model once per target, not at every pointer move", () => {
+        const { m } = setup({ expandedItemIds: ["src", "utils"] });
+        const can = vi.spyOn(m.model, "can");
+        const asked = () =>
+            can.mock.calls.filter(([command]) => command === "item.move")
+                .length;
+        const move = (x: number, y: number, init: PointerEventInit = {}) =>
+            pointer(m.content("readme"), "pointermove", x, y, init);
+        startDrag(m, "readme");
+        // the top of a (a leaf): one target, the line before it
+        move(200, m.rowY("a", 0.1));
+        const target = m.engine.get("drop-target");
+        expect(target).toMatchObject({ parentItemId: "utils", index: 0 });
+        const once = asked();
+        expect(once).toBeGreaterThan(0);
+        move(201, m.rowY("a", 0.15));
+        move(203, m.rowY("a", 0.2));
+        expect(m.engine.get("drop-target")).toEqual(target);
+        expect(asked()).toBe(once);
+        // another target is asked
+        move(200, m.rowY("b", 0.9));
+        expect(m.engine.get("drop-target")).toMatchObject({
+            parentItemId: "utils",
+            index: 2,
+        });
+        const twice = asked();
+        expect(twice).toBeGreaterThan(once);
+        // the first one again: its answer still holds
+        move(200, m.rowY("a", 0.1));
+        expect(asked()).toBe(twice);
+        // other modifiers are another question
+        move(200, m.rowY("a", 0.1), { altKey: true });
+        const withAlt = asked();
+        expect(withAlt).toBeGreaterThan(twice);
+        move(202, m.rowY("a", 0.1), { altKey: true });
+        expect(asked()).toBe(withAlt);
+        // a commit replaces the state: the model is asked again, and its new rules answer
+        m.model.run("item.set-flags", { itemId: "utils", droppable: false });
+        move(200, m.rowY("a", 0.1), { altKey: true });
+        expect(asked()).toBeGreaterThan(withAlt);
         expect(m.engine.get("drop-target")).toBeNull();
         m.engine.run("cancel-drag");
     });

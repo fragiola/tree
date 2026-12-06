@@ -7,6 +7,7 @@ import {
     holdsChildren,
     isDescendantOf,
     nearestVisible,
+    parentOf,
 } from "../state/structure";
 import type { TreeItem, TreeSettings } from "../state/types";
 import { visibleItems } from "../state/visible-items";
@@ -89,17 +90,22 @@ export function requireTarget(
 
 /** The items in document order, each once, with the ones inside another listed one left out. */
 export function outermost(draft: Draft, itemIds: readonly string[]): string[] {
-    const order = documentOrder(draft.state);
-    const unique = [...new Set(itemIds)].sort(
-        (a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0),
-    );
-    return unique.filter(
-        (id) =>
-            !unique.some(
-                (other) =>
-                    other !== id && isDescendantOf(draft.state, id, other),
-            ),
-    );
+    const state = draft.state;
+    const order = documentOrder(state);
+    const listed = new Set(itemIds);
+    const inListed = (id: string) => {
+        for (
+            let parent = parentOf(state, id);
+            typeof parent === "string";
+            parent = parentOf(state, parent)
+        ) {
+            if (listed.has(parent)) return true;
+        }
+        return false;
+    };
+    return [...listed]
+        .sort((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0))
+        .filter((id) => !inListed(id));
 }
 
 /**
@@ -177,16 +183,30 @@ export function insertChildren(
     draft.setChildIds(parentItemId, children);
 }
 
-/** Takes an item out of its parent's children (the item itself stays). */
-export function detach(
+/**
+ * Takes items out of their parents' children (the items themselves stay): every parent is read
+ * before the first change and written once. Returns the parents, in the items' order.
+ */
+export function detachAll(
     draft: Draft,
-    parentItemId: string | null,
-    itemId: string,
-): void {
-    draft.setChildIds(
-        parentItemId,
-        childIdsOf(draft.state, parentItemId).filter((id) => id !== itemId),
-    );
+    itemIds: readonly string[],
+): Set<string | null> {
+    const state = draft.state;
+    const leaving = new Map<string | null, Set<string>>();
+    for (const id of itemIds) {
+        const parent = parentOf(state, id);
+        if (parent === undefined) continue;
+        const siblings = leaving.get(parent);
+        if (siblings) siblings.add(id);
+        else leaving.set(parent, new Set([id]));
+    }
+    for (const [parent, ids] of leaving) {
+        draft.setChildIds(
+            parent,
+            childIdsOf(state, parent).filter((id) => !ids.has(id)),
+        );
+    }
+    return new Set(leaving.keys());
 }
 
 /**

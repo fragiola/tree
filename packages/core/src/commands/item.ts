@@ -11,7 +11,7 @@ import {
 import type { Draft } from "../state/draft";
 import type { TreeItemInit } from "../state/json";
 import { itemFromJson } from "../state/load";
-import { childIdsOf, parentOf } from "../state/structure";
+import { childIdsOf, parentOf, RESERVED_ITEM_ID } from "../state/structure";
 import type { TreeItem } from "../state/types";
 import { visibleIndex } from "../state/visible-items";
 import {
@@ -24,7 +24,7 @@ import {
 import { itemIdResult } from "./expansion";
 import {
     checkMove,
-    detach,
+    detachAll,
     forgetItems,
     insertChildren,
     isFailure,
@@ -64,6 +64,13 @@ export function newItem(
             `${path}/childItemIds`,
         );
     }
+    if (json.id === RESERVED_ITEM_ID) {
+        return fail(
+            "invalid_payload",
+            `"${RESERVED_ITEM_ID}" cannot be an item's id`,
+            `${path}/id`,
+        );
+    }
     if (
         json.id !== undefined &&
         (draft.isUsed(json.id) || reserved.has(json.id))
@@ -93,12 +100,12 @@ export function removeSubtrees(
     const focusedAt =
         focused === null ? undefined : visibleIndex(draft.state).get(focused);
     const removed: string[] = [];
-    const parents = new Set<string | null>();
-    for (const id of outermost(draft, itemIds)) {
-        const parent = parentOf(draft.state, id);
-        if (parent === undefined) continue;
-        detach(draft, parent, id);
-        parents.add(parent);
+    const attached = draft.state;
+    const leaving = outermost(draft, itemIds).filter(
+        (id) => parentOf(attached, id) !== undefined,
+    );
+    const parents = detachAll(draft, leaving);
+    for (const id of leaving) {
         for (const gone of subtreeOf(draft, id)) {
             draft.deleteItem(gone);
             removed.push(gone);
@@ -266,13 +273,7 @@ export const itemMove = defineCommand({
         const before = childIdsOf(draft.state, parentItemId)
             .slice(index)
             .find((id) => !movingSet.has(id));
-        const from = new Set<string | null>();
-        for (const id of moving) {
-            const parent = parentOf(draft.state, id);
-            if (parent === undefined) continue;
-            from.add(parent);
-            detach(draft, parent, id);
-        }
+        const from = detachAll(draft, moving);
         insertChildren(draft, parentItemId, moving, before);
         for (const parent of [...from, parentItemId]) {
             if (parent !== null)

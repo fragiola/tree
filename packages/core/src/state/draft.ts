@@ -3,7 +3,7 @@
 // the one before (`before.items.x === after.items.x`).
 import type { ComposedFeatures } from "../features/registry";
 import type { IdSource } from "./ids";
-import { itemOf } from "./structure";
+import { itemOf, RESERVED_ITEM_ID } from "./structure";
 import type { TreeItem, TreeSettings, TreeState } from "./types";
 
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
@@ -47,9 +47,9 @@ export class Draft {
         return itemOf(this.state, id);
     }
 
-    /** Whether an id is taken by an item of the draft. */
+    /** Whether an id is taken by an item of the draft, or is the one no item takes. */
     isUsed(id: string): boolean {
-        return this.item(id) !== undefined;
+        return id === RESERVED_ITEM_ID || this.item(id) !== undefined;
     }
 
     /** A fresh item id. */
@@ -77,7 +77,7 @@ export class Draft {
     }
 
     deleteItem(id: string): void {
-        if (!this.isUsed(id)) return;
+        if (this.item(id) === undefined) return;
         this.items ??= { ...this.base.items };
         delete this.items[id];
         this.snapshot = undefined;
