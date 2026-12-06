@@ -28,6 +28,38 @@ export function movable(
     });
 }
 
+/**
+ * A drag's question to its models, asked once per target while the answer holds: the pointer asks
+ * the same targets at every move, and a dry run that accepts copies the whole items record. An
+ * answer is kept for the target (its parent and index) and the modifiers while every model's state
+ * is the same object; any commit replaces a state, so the answers are dropped.
+ */
+function remembered(
+    models: readonly TreeModel[],
+    ask: (target: DropTarget, modifiers: DragModifiers) => boolean,
+): (target: DropTarget, modifiers?: DragModifiers) => boolean {
+    let states: readonly unknown[] = [];
+    const answers = new Map<string, boolean>();
+    return (target, modifiers = NO_MODIFIERS) => {
+        if (models.some((model, i) => model.state !== states[i])) {
+            states = models.map((model) => model.state);
+            answers.clear();
+        }
+        const keys =
+            (modifiers.altKey ? 1 : 0) |
+            (modifiers.ctrlKey ? 2 : 0) |
+            (modifiers.metaKey ? 4 : 0) |
+            (modifiers.shiftKey ? 8 : 0);
+        const key = `${keys} ${target.index} ${target.parentItemId === null ? "" : `#${target.parentItemId}`}`;
+        let answer = answers.get(key);
+        if (answer === undefined) {
+            answer = ask(target, modifiers);
+            answers.set(key, answer);
+        }
+        return answer;
+    };
+}
+
 /** How a drag of `itemIds` from `from` lands in `to`. */
 export function landingOf(
     from: DragHost,
@@ -37,7 +69,9 @@ export function landingOf(
     if (to.model === from.model) {
         return {
             excludedItemIds: itemIds,
-            accepts: (target) => movable(to.model, itemIds, target),
+            accepts: remembered([to.model], (target) =>
+                movable(to.model, itemIds, target),
+            ),
             drop: (target, _modifiers, source) =>
                 to.model.run(
                     "item.move",
@@ -88,19 +122,28 @@ function transferLanding(
             dryRun,
         };
     };
-    const defaultAccepts = (transfer: TreeTransfer) => {
-        removable ??= from.model.can("item.remove", { itemIds: [...outer] });
-        return (
-            removable &&
-            to.model.can("batch", { commands: [...transfer.commands] })
-        );
-    };
+    // the models' own answer: the app's handler is asked every time, the models once per target
+    const defaultAccepts = remembered(
+        [from.model, to.model],
+        (target, modifiers) => {
+            removable ??= from.model.can("item.remove", {
+                itemIds: [...outer],
+            });
+            return (
+                removable &&
+                to.model.can("batch", {
+                    commands: [...transferOf(target, modifiers, true).commands],
+                })
+            );
+        },
+    );
     return {
         excludedItemIds: [],
         accepts: (target, modifiers = NO_MODIFIERS) => {
-            const transfer = transferOf(target, modifiers, true);
-            const answer = handler?.(transfer);
-            return answer === undefined ? defaultAccepts(transfer) : answer;
+            const answer = handler?.(transferOf(target, modifiers, true));
+            return answer === undefined
+                ? defaultAccepts(target, modifiers)
+                : answer;
         },
         drop: (target, modifiers, source) => {
             const transfer = transferOf(target, modifiers, false);
