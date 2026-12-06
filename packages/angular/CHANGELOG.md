@@ -1,5 +1,12 @@
 # @fragiola/tree-angular
 
+## 0.1.2
+
+### Patch Changes
+
+- Updated dependencies [[`619d615`](https://github.com/fragiola/tree/commit/619d6150123d801634d18f6054552c770c983360), [`c6be732`](https://github.com/fragiola/tree/commit/c6be73220063d43dccf4b6a55fcb5997433b5ccc), [`dc002ad`](https://github.com/fragiola/tree/commit/dc002ad0d4a1d8c62e28e96bca0da26132ba19cb)]:
+  - @fragiola/tree@0.1.2
+
 ## 0.1.1
 
 ### Patch Changes
