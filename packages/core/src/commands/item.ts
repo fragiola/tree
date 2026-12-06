@@ -11,7 +11,7 @@ import {
 import type { Draft } from "../state/draft";
 import type { TreeItemInit } from "../state/json";
 import { itemFromJson } from "../state/load";
-import { childIdsOf, parentOf } from "../state/structure";
+import { childIdsOf, parentOf, RESERVED_ITEM_ID } from "../state/structure";
 import type { TreeItem } from "../state/types";
 import { visibleIndex } from "../state/visible-items";
 import {
@@ -62,6 +62,13 @@ export function newItem(
             "refused",
             "a new item has no children yet: add them after it (or give it a childrenStatus for the loader)",
             `${path}/childItemIds`,
+        );
+    }
+    if (json.id === RESERVED_ITEM_ID) {
+        return fail(
+            "invalid_payload",
+            `"${RESERVED_ITEM_ID}" cannot be an item's id`,
+            `${path}/id`,
         );
     }
     if (

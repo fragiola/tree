@@ -14,7 +14,7 @@ import { joinPointer, jsonIssues, validate } from "../schema/validator";
 import { Draft, deepFreeze } from "./draft";
 import { IdSource } from "./ids";
 import { cloneJson } from "./json";
-import { isLeaf, nearestVisible } from "./structure";
+import { isLeaf, nearestVisible, RESERVED_ITEM_ID } from "./structure";
 import {
     DEFAULT_SETTINGS,
     type TreeItem,
@@ -125,6 +125,12 @@ function structureIssues(
     });
     for (const [key, item] of Object.entries(items)) {
         const path = joinPointer("/items", key);
+        if (key === RESERVED_ITEM_ID) {
+            issues.push({
+                path: at(path),
+                message: `"${RESERVED_ITEM_ID}" cannot be an item's id`,
+            });
+        }
         if (item.id !== undefined && item.id !== key) {
             issues.push({
                 path: at(`${path}/id`),

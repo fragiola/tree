@@ -82,6 +82,78 @@ describe("item.add", () => {
     });
 });
 
+describe("the id no item takes", () => {
+    const evil = {
+        item: { id: "__proto__", kind: "file", label: "x", data: { size: 0 } },
+        to: { parentItemId: null },
+    } as const;
+
+    it("item.add refuses __proto__ and leaves the state as it was", () => {
+        const model = filesModel();
+        const before = model.state;
+        expect(model.can("item.add", evil)).toBe(false);
+        expect(model.run("item.add", evil)).toMatchObject({
+            ok: false,
+            error: { code: "invalid_payload", path: "/item/id" },
+        });
+        expect(model.state).toBe(before);
+        expect(Object.getPrototypeOf(model.state.items)).toBe(Object.prototype);
+    });
+
+    it("a batch and item.set-children refuse it too", () => {
+        const model = filesModel();
+        const before = model.state;
+        expect(
+            model.run("batch", {
+                commands: [{ command: "item.add", payload: evil }],
+            }),
+        ).toMatchObject({ ok: false, error: { code: "invalid_payload" } });
+        expect(
+            model.run("item.set-children", {
+                itemId: "lib",
+                items: [evil.item],
+            }),
+        ).toMatchObject({
+            ok: false,
+            error: { code: "invalid_payload", path: "/items/0/id" },
+        });
+        expect(model.state).toBe(before);
+    });
+
+    it("a generated id is never __proto__", () => {
+        const ids = ["__proto__", "fresh"];
+        const model = filesModel({}, { createId: () => ids.shift() ?? "" });
+        expect(
+            model.run("item.add", {
+                item: { kind: "file", label: "x", data: { size: 0 } },
+                to: { parentItemId: null },
+            }),
+        ).toEqual({ ok: true, value: { itemId: "fresh" } });
+    });
+
+    it("the names of Object.prototype's members are ids as any other", () => {
+        const model = filesModel();
+        for (const id of ["constructor", "toString", "hasOwnProperty"]) {
+            expect(model.get("item-by", { id })).toBeUndefined();
+            expect(model.run("item.remove", { itemIds: [id] })).toMatchObject({
+                ok: false,
+                error: { code: "not_found" },
+            });
+            expect(
+                model.run("item.add", {
+                    item: { id, kind: "file", label: id, data: { size: 0 } },
+                    to: { parentItemId: null },
+                }),
+            ).toEqual({ ok: true, value: { itemId: id } });
+            expect(model.get("item-by", { id })?.label).toBe(id);
+        }
+        // and the saved document loads again
+        expect(filesModel(model.get("tree-json")).state.rootItemIds).toEqual(
+            model.state.rootItemIds,
+        );
+    });
+});
+
 describe("item.remove", () => {
     it("removes subtrees, and every list forgets them", () => {
         const model = filesModel({
