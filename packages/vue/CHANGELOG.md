@@ -1,5 +1,13 @@
 # @fragiola/tree-vue
 
+## 0.1.2
+
+### Patch Changes
+
+- [#92](https://github.com/fragiola/tree/pull/92) [`619d615`](https://github.com/fragiola/tree/commit/619d6150123d801634d18f6054552c770c983360) Thanks [@maurodesouza](https://github.com/maurodesouza)! - The declarations (`.d.ts`) no longer end with a `//# sourceMappingURL=` comment: it pointed at a `.d.ts.map` the packages do not ship.
+- Updated dependencies [[`619d615`](https://github.com/fragiola/tree/commit/619d6150123d801634d18f6054552c770c983360), [`c6be732`](https://github.com/fragiola/tree/commit/c6be73220063d43dccf4b6a55fcb5997433b5ccc), [`dc002ad`](https://github.com/fragiola/tree/commit/dc002ad0d4a1d8c62e28e96bca0da26132ba19cb)]:
+  - @fragiola/tree@0.1.2
+
 ## 0.1.1
 
 ### Patch Changes

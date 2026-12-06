@@ -1,5 +1,15 @@
 # @fragiola/tree
 
+## 0.1.2
+
+### Patch Changes
+
+- [#92](https://github.com/fragiola/tree/pull/92) [`619d615`](https://github.com/fragiola/tree/commit/619d6150123d801634d18f6054552c770c983360) Thanks [@maurodesouza](https://github.com/maurodesouza)! - The declarations (`.d.ts`) no longer end with a `//# sourceMappingURL=` comment: it pointed at a `.d.ts.map` the packages do not ship.
+
+- [#92](https://github.com/fragiola/tree/pull/92) [`c6be732`](https://github.com/fragiola/tree/commit/c6be73220063d43dccf4b6a55fcb5997433b5ccc) Thanks [@maurodesouza](https://github.com/maurodesouza)! - Internal, performance only: `item.remove` and `item.move` of many items read every parent before the first change and write each parent once (their time grew with the square of the number of items); a drag asks its models once per drop target, while their state is the same, instead of at every pointer move; a controlled `selectedItemIds` is compared through a `Set`. Results, order and events are unchanged.
+
+- [#92](https://github.com/fragiola/tree/pull/92) [`dc002ad`](https://github.com/fragiola/tree/commit/dc002ad0d4a1d8c62e28e96bca0da26132ba19cb) Thanks [@maurodesouza](https://github.com/maurodesouza)! - The id `__proto__` is refused: `item.add`, `item.set-children`, a `batch` of them and `model.dispatch` answer `invalid_payload`, a document with an item keyed `__proto__` is rejected with an issue, and a generated id is never it. It was accepted before and its item vanished (the root list named an item the tree did not have, and the saved document no longer loaded).
+
 ## 0.1.1
 
 ### Patch Changes
