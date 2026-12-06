@@ -24,7 +24,7 @@ import {
 import { itemIdResult } from "./expansion";
 import {
     checkMove,
-    detach,
+    detachAll,
     forgetItems,
     insertChildren,
     isFailure,
@@ -100,12 +100,12 @@ export function removeSubtrees(
     const focusedAt =
         focused === null ? undefined : visibleIndex(draft.state).get(focused);
     const removed: string[] = [];
-    const parents = new Set<string | null>();
-    for (const id of outermost(draft, itemIds)) {
-        const parent = parentOf(draft.state, id);
-        if (parent === undefined) continue;
-        detach(draft, parent, id);
-        parents.add(parent);
+    const attached = draft.state;
+    const leaving = outermost(draft, itemIds).filter(
+        (id) => parentOf(attached, id) !== undefined,
+    );
+    const parents = detachAll(draft, leaving);
+    for (const id of leaving) {
         for (const gone of subtreeOf(draft, id)) {
             draft.deleteItem(gone);
             removed.push(gone);
@@ -273,13 +273,7 @@ export const itemMove = defineCommand({
         const before = childIdsOf(draft.state, parentItemId)
             .slice(index)
             .find((id) => !movingSet.has(id));
-        const from = new Set<string | null>();
-        for (const id of moving) {
-            const parent = parentOf(draft.state, id);
-            if (parent === undefined) continue;
-            from.add(parent);
-            detach(draft, parent, id);
-        }
+        const from = detachAll(draft, moving);
         insertChildren(draft, parentItemId, moving, before);
         for (const parent of [...from, parentItemId]) {
             if (parent !== null)
